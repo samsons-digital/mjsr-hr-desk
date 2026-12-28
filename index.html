@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>HR Desk</title>
+<style>
+:root{color-scheme:light;--ink:#17263a;--soft:#55657a;--line:#d9e0e8;--bg:#f4f6f9;--go:#0f6b63;--bad:#a8321f;--badbg:#fcebe7;--ok:#1d6b3a;--okbg:#e6f4ea;--wait:#7a5200;--waitbg:#fff3d6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px 16px 60px}h1{font-size:22px;margin:0}h2{font-size:17px;margin:28px 0 8px}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:#fff}
+button.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:600}button.txt{border:0;background:none;color:var(--go);padding:8px 4px;text-decoration:underline}
+button:disabled{opacity:.55;cursor:default}:focus-visible{outline:3px solid #6bb5ad;outline-offset:2px}
+input,select{min-height:44px;padding:8px 12px;border:1px solid #9aa8b8;border-radius:8px;background:#fff;width:100%}
+#q{min-height:56px;font-size:19px;padding:10px 16px;margin-top:12px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);border-top:0;padding:10px 14px;width:100%;text-align:left;border-radius:0;min-height:56px}
+.row:first-child{border-top:1px solid var(--line);border-radius:10px 10px 0 0}.row:last-child{border-radius:0 0 10px 10px}.row:only-child{border-radius:10px}
+.row>div:first-child{min-width:0;flex:1}.row b{display:block;overflow-wrap:anywhere}.row small,.soft{color:var(--soft);font-size:14px}
+.tag{font-size:14px;font-weight:600;padding:3px 10px;border-radius:20px;white-space:nowrap}.bad{color:var(--bad);background:var(--badbg)}.ok{color:var(--ok);background:var(--okbg)}.wait{color:var(--wait);background:var(--waitbg)}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.box{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px}.note{padding:12px 14px;border-radius:10px;margin:12px 0}
+.leave{display:flex;gap:22px;flex-wrap:wrap}.leave b{display:block;font-size:21px}
+#drop{border:2px dashed #9aa8b8;border-radius:12px;padding:26px 16px;text-align:center;background:#fff}#drop.on{border-color:var(--go);background:#e9f5f3}
+.f{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1.2fr) 200px;gap:10px;align-items:center;justify-items:start;padding:12px 14px;background:#fff;border:1px solid var(--line);border-top:0}.f:first-child{border-top:1px solid var(--line)}
+.f .n{overflow-wrap:anywhere}.need{border-color:var(--bad);background:var(--badbg)}
+.dates{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}label{font-size:14px;color:var(--soft)}
+#say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;max-width:92vw;z-index:9}
+@media(max-width:640px){.f{grid-template-columns:1fr}.dates{grid-template-columns:minmax(0,1fr)}.leave{gap:14px}#say{width:92vw}.person .row{flex-wrap:wrap}}
+</style></head><body><main id="app" aria-live="polite"><p class="soft">Opening HR Desk...</p></main><div id="say" role="status" hidden></div>
+<input type="file" id="pick" multiple accept=".pdf,.jpg,.jpeg,.png,image/*" hidden>
+<script>// Finds the person and the kind of file from a file name. Used by the page, tested with node.
+(function (root) {
+  function words(s) {
+    return String(s || '').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').replace(/\b(mohammad|mohammed|mohd|muhammed)\b/g, 'muhammad').trim().split(' ').filter(Boolean);
+  }
+  var KINDS = [['warning', /\bwarning\b|\bshow cause\b/], ['kpi', /\bkpi\b/], ['id', /\bcnic\b|\bnic\b|\bid card\b/], ['contract', /\bcontract\b|\bappointment\b|\boffer\b|\bagreement\b|\bjoining\b/], ['cv', /\bcv\b|\bresume\b|\bcertificates?\b|\bdegree\b|\bdiploma\b/]];
+  var PLAIN = /^(\d+|copy|scan|scanned|final|new|signed|letter|of|the|and|for|mr|ms|mrs|page|front|back|file|doc|document|staff|show|cause|written|verbal|warning|kpi|cnic|nic|id|card|contract|appointment|offer|agreement|joining|cv|resume|certificates?|degree|diploma|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|v\d+)$/;
+  // For the search box: every typed word must start a word of the person. Moh... and Muh... are the same name.
+  function finds(typed, text) {
+    var raw = function (s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); }, t = raw(text), joined = t.join(''), muh = words(text).indexOf('muhammad') >= 0;
+    return raw(typed).every(function (q) {
+      if (t.some(function (x) { return x.indexOf(q) === 0; }) || joined.indexOf(q) >= 0) return true;
+      return muh && (words(q)[0] === 'muhammad' || 'muhammad'.indexOf(q.replace(/^mo/, 'mu').replace(/me(d?)$/, 'ma$1')) === 0);
+    });
+  }
+  // sure: false means the page asks HR to look before it is sent.
+  function match(fileName, people) {
+    var w = words(fileName), text = ' ' + w.join(' ') + ' ', out = { person: '', type: '', sure: false };
+    for (var i = 0; i < KINDS.length; i++) if (KINDS[i][1].test(text)) { out.type = KINDS[i][0]; break; }
+    // Sure only if every other word is this person's own name or a plain word. A name of
+    // someone else, an initial, or a number that looks like another ID: HR must look.
+    function fits(p) {
+      var own = words(p.name).concat(words(p.id));
+      return w.every(function (x) { return own.indexOf(x) >= 0 || (PLAIN.test(x) && !/^\d{5,6}$/.test(x)); });
+    }
+    var id = people.filter(function (p) { return text.indexOf(' ' + words(p.id).join(' ') + ' ') >= 0; });
+    if (id.length === 1) { out.person = id[0].id; out.sure = fits(id[0]); return out; }
+    var hits = people.map(function (p) { var n = words(p.name); return { p: p, n: n.length && n.every(function (x) { return w.indexOf(x) >= 0; }) ? n.length : 0 }; })
+      .filter(function (h) { return h.n; }).sort(function (a, b) { return b.n - a.n; });
+    if (!hits.length || (hits[1] && hits[1].n === hits[0].n)) return out;
+    out.person = hits[0].p.id;
+    out.sure = hits[0].n > 1 && fits(hits[0].p); return out;
+  }
+  root.HRMatch = { words: words, match: match, finds: finds };
+})(typeof module === 'undefined' ? window : module.exports);
+
+/* MJSR staff sign-in, shared by all portal pages.
+   Use: await Staff.ready('portal-id')  then  Staff.pass()  before each request. */
+(function () {
+  var URL_ = window.STAFF_LOGIN_URL || 'https://script.google.com/macros/s/AKfycbxBmQsEI4P6DQBEgtA5_Bb9uiImNhJzHHkIiFu8sHky-UGYF5EJBJ6nPzCvsJ5LTANEpQ/exec', K = 'mjsr_staff_key', NAME = 'mjsr_staff_name', portal = '', cur = null, busy = null;
+  function ls(s, k, v) { try { if (v === undefined) return s.getItem(k) || ''; if (v === null) s.removeItem(k); else s.setItem(k, v); } catch (e) { return ''; } }
+  function key() { return ls(sessionStorage, K) || ls(localStorage, K); }
+  function save(k, shared, name) { ls(sessionStorage, K, null); ls(localStorage, K, null); ls(shared ? sessionStorage : localStorage, K, k); if (!shared) ls(localStorage, NAME, name); else ls(localStorage, NAME, null); }
+  async function call(b) {
+    var safe = /^(pass|home|people)$/.test(b.action);     // these may be sent again without harm
+    for (var i = 0; ; i++) {
+      var c = new AbortController(), t = setTimeout(function (x) { x.abort(); }, safe ? 20000 : 45000, c);   // never wait for ever
+      try { var r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b), signal: c.signal }); return JSON.parse(await r.text()); }
+      catch (e) {
+        if (i === 2 || !safe) return { ok: false, offline: true, error: b.action === 'usecode' ? 'No connection. Please try again. If the code does not work any more, your PIN is already saved: press "Back to sign-in".' : 'No connection. Please check your internet and try again.' };
+        await new Promise(function (d) { setTimeout(d, 1000 * (i + 1)); });
+      } finally { clearTimeout(t); }
+    }
+  }
+  function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstChild; }
+  var box = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:#12263f;font-family:system-ui,sans-serif;overflow:auto';
+  var inp = 'width:100%;box-sizing:border-box;padding:12px;margin:4px 0 12px;font-size:18px;border:1px solid #94a3b8;border-radius:8px;color:#0f172a;background:#fff';
+  var btn = 'width:100%;padding:13px;border:0;border-radius:8px;background:#0f766e;color:#fff;font-size:16px;font-weight:600;cursor:pointer';
+  var link = 'width:100%;padding:12px;border:0;background:none;color:#0f766e;font-size:15px;cursor:pointer';
+  function lab(id, t, extra) { return '<label for="' + id + '" style="font-size:14px;color:#334155">' + t + '</label><input id="' + id + '" style="' + inp + '" ' + extra + '>'; }
+  function ask(message, mode) {
+    return new Promise(function (done) {
+      var code = mode === 'code' || mode === 'setup', num = 'type="password" inputmode="numeric" maxlength="6" autocomplete="off"';
+      var d = el('<div id="staffBox" role="dialog" aria-modal="true" aria-label="Staff sign-in" style="' + box + '"><form style="background:#fff;border-radius:14px;padding:24px;width:100%;max-width:340px;box-sizing:border-box">' +
+        '<div style="font-size:20px;font-weight:700;color:#0f172a">' + (code ? 'Choose your PIN' : 'Staff sign-in') + '</div><div id="sfMsg" style="font-size:14px;color:#475569;margin:6px 0 16px"></div>' +
+        lab('sfName', 'Your name', 'autocomplete="off" autocapitalize="words" maxlength="60"') +
+        (code ? lab('sfCode', mode === 'setup' ? 'Setup code' : 'One-time code (8 numbers)', 'autocomplete="off" maxlength="40"') + lab('sfPin', 'New PIN (6 numbers)', num) + lab('sfPin2', 'New PIN again', num) : lab('sfPin', 'Your PIN (6 numbers)', num)) +
+        '<label style="display:flex;gap:8px;align-items:center;font-size:15px;color:#334155;margin-bottom:12px"><input id="sfShared" type="checkbox" style="width:20px;height:20px">This is a shared computer</label>' +
+        '<div id="sfErr" role="alert" style="color:#b91c1c;font-size:14px;min-height:20px;margin-bottom:8px"></div><button id="sfGo" style="' + btn + '">' + (code ? 'Save and open' : 'Sign in') + '</button>' +
+        (mode === 'setup' ? '' : '<button type="button" id="sfSwap" style="' + link + '">' + (code ? 'Back to sign-in' : 'I have a one-time code') + '</button>') +
+        '<div style="font-size:13px;color:#475569;text-align:center">Forgot your PIN or lost your phone? Ask HR for a new code. Nobody will ever ask for your PIN.</div></form></div>');
+      document.body.appendChild(d);
+      var $ = function (i) { return d.querySelector('#' + i); };
+      $('sfMsg').textContent = message || (code ? 'Type the code you were given, then a new PIN of your own.' : 'Your own PIN opens all your portals.');
+      $('sfName').value = ls(localStorage, NAME);
+      ($('sfName').value ? $(code ? 'sfCode' : 'sfPin') : $('sfName')).focus();
+      if ($('sfSwap')) $('sfSwap').onclick = function () { d.remove(); ask('', code ? '' : 'code').then(done); };
+      d.querySelector('form').onsubmit = async function (ev) {
+        ev.preventDefault(); if ($('sfGo').disabled) return;
+        var pin = $('sfPin').value.trim(), name = $('sfName').value.trim(), shared = $('sfShared').checked;
+        if (!name || !pin) { $('sfErr').textContent = 'Please fill in every box.'; return; }
+        if (code && pin !== $('sfPin2').value.trim()) { $('sfErr').textContent = 'The two PINs are not the same.'; return; }
+        var t = $('sfGo').textContent; $('sfGo').disabled = true; $('sfGo').textContent = 'Please wait...'; $('sfErr').textContent = '';
+        var r = await call({ action: mode === 'setup' ? 'setup' : code ? 'usecode' : 'signin', name: name, pin: pin, code: code ? $('sfCode').value.trim() : undefined, shared: shared });
+        if (r.ok) { save(r.key, shared, r.name); cur = null; d.remove(); return done(true); }
+        $('sfGo').disabled = false; $('sfGo').textContent = t; $('sfPin').value = ''; if (code) $('sfPin2').value = ''; $('sfErr').textContent = r.error;
+      };
+    });
+  }
+  async function pass(force) {
+    if (!force && cur && cur.to - Date.now() > 120000) return cur.pass;
+    if (busy) return busy;
+    return busy = (async function () {
+      try {
+        while (true) {
+          var r = key() ? await slow(call({ action: 'pass', portal: portal, key: key() })) : { signin: true };
+          if (r.ok) { cur = r; return r.pass; }
+          if (r.signin) { await ask(r.error === 'Please sign in.' ? '' : r.error); continue; }
+          if (r.deny) await new Promise(function (d) { stop(r.error, 'Sign in as someone else', function () { signOut(true); d(); }); });
+          else await new Promise(function (d) { stop(r.error, 'Try again', d); });
+        }
+      } finally { busy = null; }
+    })();
+  }
+  // Before the page is open: after 6 seconds say that the internet is slow, so nobody looks at an empty page.
+  async function slow(work) {
+    if (cur) return work;
+    var d, t = setTimeout(function () { d = el('<div id="staffSlow" role="status" style="' + box + '"><div style="background:#fff;border-radius:14px;padding:24px;max-width:340px;text-align:center;font-size:16px;color:#0f172a">The internet is slow. Please wait...</div></div>'); document.body.appendChild(d); }, 6000);
+    try { return await work; } finally { clearTimeout(t); if (d) d.remove(); }
+  }
+  function stop(text, label, go) {
+    var d = el('<div id="staffStop" style="' + box + '"><div style="background:#fff;border-radius:14px;padding:24px;max-width:340px;text-align:center"><p id="stMsg" style="font-size:16px;color:#0f172a"></p><button id="stGo" style="' + btn + '"></button></div></div>');
+    document.body.appendChild(d); d.querySelector('#stMsg').textContent = text; var b = d.querySelector('#stGo'); b.textContent = label; b.onclick = function () { d.remove(); go(); };
+  }
+  function signOut(stay) { ls(sessionStorage, K, null); ls(localStorage, K, null); cur = null; if (!stay) location.reload(); }
+  function bar() {
+    if (document.getElementById('staffBar')) return;
+    // A line at the top of the page. It never floats over the page, so it can not cover a button.
+    var d = el('<div id="staffBar" style="position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:flex-end;box-sizing:border-box;width:100%;background:#12263f;color:#fff;padding:0 14px;font:13px system-ui,sans-serif"><style>@media print{#staffBar{display:none!important}}</style><span style="margin-right:auto;padding:8px 0"></span><a href="/mjsr-staff-login/" style="color:#fff;padding:8px 0">My portals</a><button style="border:0;background:none;color:#fff;text-decoration:underline;font:inherit;padding:8px 0;cursor:pointer">Sign out</button></div>');
+    d.querySelector('span').textContent = cur.name; d.querySelector('button').onclick = function () { signOut(); }; document.body.insertBefore(d, document.body.firstChild);
+  }
+  window.Staff = {
+    ready: async function (p) { portal = p; await pass(); bar(); return cur; }, pass: pass, call: call, key: key, ask: ask, signOut: signOut,
+    // Sends a request to a portal script with the pass. Gets a new pass once if the script asks for it.
+    post: async function (url, body) {
+      for (var i = 0; ; i++) {
+        var p = await pass(i > 0), r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, body, { pass: p })) });
+        var j = JSON.parse(await r.text()); if (!j.signin || i) return j;
+      }
+    }
+  };
+})();
+</script>
+<script>
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbwDcCiwzn2580wi3HQr9MAEO3hlMNH_RJxHdrRwV_Y2_ufyQ3WaRFfLG4SlFEuwmNCK/exec', PORTAL = 'mjsr-hr-desk', app = document.getElementById('app'), pick = document.getElementById('pick'), D = null, queue = [], target = null, view = 0, fresh = 0, busy = false, repaint = function () {};
+  function h(tag, a) {
+    var e = document.createElement(tag); a = a || {};
+    for (var k in a) { if (k === 'on') e.addEventListener('click', a.on); else if (k in e && k !== 'list') e[k] = a[k]; else e.setAttribute(k, a[k]); }
+    for (var i = 2; i < arguments.length; i++) [].concat(arguments[i]).forEach(function (c) { if (c != null && c !== '') e.append(c); });
+    return e;
+  }
+  function show() { view++; document.getElementById('say').hidden = true; app.replaceChildren.apply(app, [].slice.call(arguments).filter(Boolean)); window.scrollTo(0, 0); }
+  var sayT; function say(t) { var s = document.getElementById('say'); s.textContent = t; s.hidden = false; clearTimeout(sayT); sayT = setTimeout(function () { s.hidden = true; }, 5000); }
+  async function call(b) {
+    if (window.DEMO) return window.DEMO(b);
+    for (var n = 0; n < 2; n++) {
+      b.pass = await Staff.pass(n > 0); var r;
+      try { r = JSON.parse(await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) })).text()); }
+      catch (e) { return { ok: false, error: 'No connection. Check the internet and try again.' }; }
+      if (!r.signin) return r;
+    }
+    return r;
+  }
+  function day(s) { return s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  function gap(a, b) { return Math.round((new Date(b) - new Date(a)) / 864e5); }
+  function days(n) { return n + (n === 1 ? ' day' : ' days'); }
+  function type(id) { var t = D.types.filter(function (x) { return x.id === id; })[0]; return t ? t.name : 'Other'; }
+  function find(id) { return D.people.filter(function (p) { return p.id === id; })[0]; }
+  function where(p) { return [p.job, p.dept, p.place === 'F6' ? 'F6 office' : ''].filter(Boolean).join(', '); }
+  function go(x) { if (location.hash === x) route(); else location.hash = x; }
+  function fail(r, again) { show(h('div', { className: 'box' }, h('h1', {}, 'This did not open'), h('p', {}, r.error || 'Please try again.'), h('div', { className: 'acts' }, h('button', { className: 'go', on: again }, 'Try again'), D ? h('button', { on: function () { go('#'); } }, 'Back to the start') : null))); }
+  function back() { return h('button', { className: 'txt', on: function () { go('#'); } }, 'Back to search'); }
+
+  function personRow(p) {
+    var n = p.missing.length;
+    return h('button', { className: 'row', on: function () { go('#p-' + encodeURIComponent(p.id)); } }, h('div', {}, h('b', {}, p.name + (p.left ? ' (has left)' : '')), h('small', {}, p.id + ', ' + where(p))),
+      h('span', { className: 'tag ' + (n ? 'bad' : 'ok') }, n ? n + (n === 1 ? ' file missing' : ' files missing') : 'All files here'));
+  }
+  function home() {
+    var q = h('input', { id: 'q', type: 'search', placeholder: 'Type a name, ID or department', 'aria-label': 'Find a person', autocomplete: 'off' }), list = h('div'), todo = h('div');
+    function results() {
+      var w = q.value.trim(); todo.hidden = !!w;
+      if (!w) return list.replaceChildren();
+      var hit = D.people.filter(function (p) { return HRMatch.finds(w, p.name + ' ' + p.id + ' ' + p.dept + ' ' + p.job + ' ' + p.place); });
+      list.replaceChildren(h('p', { className: 'soft' }, hit.length ? hit.length + (hit.length === 1 ? ' person' : ' people') : 'Nobody found. Try only the first name, or fewer letters.'), h('div', {}, hit.map(personRow)));
+    }
+    q.oninput = results; q.onkeydown = function (e) { var b = list.querySelector('.row'); if (e.key === 'Enter' && b) b.click(); };
+    var act = D.people.filter(function (p) { return !p.left; }), miss = act.filter(function (p) { return p.missing.length; }), none = 0;
+    var ends = act.filter(function (p) { return p.ends && gap(D.today, p.ends) <= 60; }).sort(function (a, b) { return a.ends < b.ends ? -1 : 1; });
+    todo.append(h('h2', {}, 'To do today'));
+    var box = h('div'); todo.append(box);
+    if (D.waiting.length) { var late = D.waiting.filter(function (w) { return w.late; }).length; box.append(h('button', { className: 'row', on: function () { go('#leave'); } }, h('div', {}, h('b', {}, D.waiting.length + (D.waiting.length === 1 ? ' leave request waits' : ' leave requests wait') + ' for an answer'), h('small', {}, late ? 'For ' + late + ', the leave has already started' : 'The oldest is from ' + day(D.waiting[0].asked))), h('span', { className: 'tag ' + (late ? 'bad' : 'wait') }, 'See them'))); }
+    ends.forEach(function (p) { var n = gap(D.today, p.ends); box.append(h('button', { className: 'row', on: function () { go('#p-' + encodeURIComponent(p.id)); } }, h('div', {}, h('b', {}, 'Contract of ' + p.name), h('small', {}, (n < 0 ? 'Ended on ' : 'Ends on ') + day(p.ends))), h('span', { className: 'tag ' + (n < 0 ? 'bad' : 'wait') }, n < 0 ? 'Ended' : n === 0 ? 'Today' : days(n) + ' left'))); });
+    if (miss.length) box.append(h('button', { className: 'row', on: function () { go('#missing'); } }, h('div', {}, h('b', {}, miss.length + ' of ' + act.length + ' people have files missing'), h('small', {}, 'See who, and copy a list to send')), h('span', { className: 'tag bad' }, 'See them')));
+    var open_ = queue.filter(function (x) { return x.state !== 'done'; }).length;
+    if (open_) box.prepend(h('button', { className: 'row', on: function () { go('#add'); } }, h('div', {}, h('b', {}, open_ + (open_ === 1 ? ' file is' : ' files are') + (busy ? ' being saved' : ' not saved yet')), h('small', {}, 'Keep this page open until they are saved')), h('span', { className: 'tag wait' }, 'See them')));
+    if (D.loose.length) box.append(h('button', { className: 'row', on: function () { go('#warnings'); } }, h('div', {}, h('b', {}, D.loose.length + (D.loose.length === 1 ? ' warning has' : ' warnings have') + ' no clear person'), h('small', {}, 'The name in the warning Sheet does not fit one person')), h('span', { className: 'tag wait' }, 'Choose')));
+    if (D.lost.length) box.append(h('button', { className: 'row', on: function () { go('#lost'); } }, h('div', {}, h('b', {}, D.lost.length + (D.lost.length === 1 ? ' file belongs' : ' files belong') + ' to nobody on the staff list'), h('small', {}, 'The person was taken off the list')), h('span', { className: 'tag wait' }, 'See them')));
+    if (!box.children.length) box.append(h('div', { className: 'box' }, 'Nothing waits today. All files are here and every leave request has an answer.'));
+    show(h('div', { className: 'top' }, h('h1', {}, 'HR Desk'), h('button', { className: 'go', on: function () { target = null; pick.click(); } }, 'Add files')), q, list, todo);
+    if (matchMedia('(min-width:700px)').matches) q.focus();
+  }
+
+  async function person(id) {
+    show(h('p', { className: 'soft' }, 'Opening...')); var mine = view, r = await call({ action: 'person', person: id }); if (mine !== view) return;
+    if (!r.ok) return fail(r, function () { person(id); });
+    var p = r.person, files = h('div'), type1 = D.types.filter(function (t) { return t.needed; });
+    function fileRow(f) {
+      var b = h('button', { className: 'go' }, 'Open'); b.onclick = function () { open(f, b); };
+      return h('div', { className: 'row' }, h('div', {}, h('b', {}, type(f.type)), h('small', {}, f.title + ', added by ' + f.by + ' on ' + day(f.on))), h('div', { className: 'acts' }, f.can ? h('button', { className: 'txt', on: function () { fix(p, f); } }, 'Correct') : null, b));
+    }
+    type1.forEach(function (t) {
+      var got = r.files.filter(function (f) { return f.type === t.id; });
+      if (got.length) got.forEach(function (f) { files.append(fileRow(f)); });
+      else files.append(h('div', { className: 'row' }, h('div', {}, h('b', {}, t.name), h('small', {}, 'No file yet')), h('div', { className: 'acts' }, h('span', { className: 'tag bad' }, 'Missing'), h('button', { on: function () { target = { person: p.id, type: t.id }; pick.click(); } }, 'Add file'))));
+    });
+    r.files.filter(function (f) { return !type1.some(function (t) { return t.id === f.type; }); }).forEach(function (f) { files.append(fileRow(f)); });
+    var j = h('input', { type: 'date', value: r.joined, id: 'j' }), e = h('input', { type: 'date', value: r.ends, id: 'e' }), s = h('button', {}, 'Save dates');
+    // Someone who may not change a saved date sees it, but cannot type in it.
+    j.disabled = !r.can && !!r.joined; e.disabled = !r.can && !!r.ends; s.hidden = j.disabled && e.disabled;
+    async function dates() {
+      if (j.validity.badInput || e.validity.badInput) return say('This date does not exist. Please choose it again. Nothing was changed.');
+      var b = { action: 'details', person: p.id }; if (j.value !== r.joined) b.joined = j.value; if (e.value !== r.ends) b.ends = e.value;
+      if (!('joined' in b || 'ends' in b)) return say('The dates are saved already.');
+      s.disabled = true; var x = await call(b); s.disabled = false;
+      if (x.ok) { r.joined = j.value = x.joined; r.ends = e.value = x.ends; var me = find(p.id); if (me) me.ends = x.ends; }
+      say(x.ok ? 'Dates saved.' : x.error);
+    }
+    s.onclick = dates;
+    // Going away without pressing the button saves too.
+    function away(ev) { if (s.disabled || this.contains(ev.relatedTarget) || (j.value === r.joined && e.value === r.ends && !j.validity.badInput && !e.validity.badInput)) return; dates(); }
+    var out = [h('div', { className: 'person' }, back(), h('h1', {}, p.name + (p.left ? ' (has left)' : '')), h('div', { className: 'soft' }, p.id + ', ' + where(p)),
+      h('h2', {}, 'Files'), files, h('button', { className: 'txt', on: function () { target = { person: p.id, type: '' }; pick.click(); } }, 'Add another file'),
+      r.removed.length ? h('details', {}, h('summary', { style: 'padding:10px 0;cursor:pointer' }, 'Removed files (' + r.removed.length + ')'), h('div', {}, r.removed.map(function (f) { return h('div', { className: 'row' }, h('div', {}, h('b', {}, type(f.type)), h('small', {}, f.title)), h('button', { on: async function () { var x = await call({ action: 'fix', no: f.no, back: true }); if (!x.ok) return say(x.error); await load(); await person(p.id); say('The file is back.'); } }, 'Put back')); }))) : null,
+      h('h2', {}, 'Dates'), h('div', { className: 'box dates' }, h('div', {}, h('label', { htmlFor: 'j' }, 'Joined on'), j), h('div', {}, h('label', { htmlFor: 'e' }, 'Contract ends (empty if no end)'), e), s),
+      p.place === 'Resort' ? h('h2', {}, 'Leave days left') : null, p.place !== 'Resort' ? null : r.leave ? h('div', { className: 'box leave' }, r.leave.map(function (l) { return h('div', {}, h('b', {}, l[1] === '' ? '0' : String(l[1])), l[0]); })) : h('div', { className: 'box' }, 'No leave balance for this person. Add them in the Annual Leave portal, Upload Staff.'),
+      r.warnings ? h('h2', {}, 'Warnings') : null, r.warnings ? (r.warnings.length ? h('div', {}, r.warnings.map(function (w) { var sure = false, x = h('button', { className: 'txt' }, 'Wrong person'); x.onclick = async function () { if (!sure) { sure = true; x.textContent = 'Tap again to take it off'; return; } var a = await call({ action: 'link', key: w.key, person: 'none' }); if (!a.ok) return say(a.error); await load(); await person(p.id); say('Taken off. Choose the right person on the first page.'); }; return h('div', { className: 'row' }, h('div', {}, h('b', {}, w.level + ', ' + day(w.on)), h('small', {}, w.reason + ' Given by ' + w.by + '.')), x); })) : h('div', { className: 'box' }, r.loose ? 'No warning for this person. But ' + r.loose + (r.loose === 1 ? ' warning has' : ' warnings have') + ' no clear person yet. See the first page.' : 'No warning for this person.')) : null)];
+    show(out[0]); out[0].querySelector('.dates').addEventListener('focusout', away);
+  }
+  async function open(f, b) {
+    if (window.DEMO) { var o = h('div', { className: 'box', style: 'position:fixed;inset:8vh 6vw;z-index:8;overflow:auto' }, h('h1', {}, f.title), h('p', {}, 'In the real HR Desk the file itself opens here in a new tab.'), h('button', { className: 'go', on: function () { o.remove(); } }, 'Close')); return document.body.append(o); }
+    // The tab must open inside the tap, or the phone blocks it.
+    var tab = window.open('', '_blank'); if (tab) tab.document.body.textContent = 'Opening the file...';
+    b.disabled = true; b.textContent = 'Opening...'; var r = await call({ action: 'open', no: f.no }); b.disabled = false; b.textContent = 'Open';
+    if (!r.ok) { if (tab) tab.close(); if (r.gone) { await load(); await route(); } return say(r.error); }
+    var raw = atob(r.data), u = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([u], { type: r.kind }));
+    if (tab) tab.location = url; else { h('a', { href: url, download: r.name }).click(); }
+    setTimeout(function () { URL.revokeObjectURL(url); }, 6e5);
+  }
+  function chooser(v, a, place) { var s = h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Choose the person'), D.people.filter(function (p) { return !place || p.place === place; }).sort(function (x, y) { return x.name < y.name ? -1 : 1; }).map(function (p) { return h('option', { value: p.id }, p.name + ' (' + p.id + ')'); })); s.value = v; s.onchange = a; return s; }
+  function kinds(v, a) { var s = h('select', { 'aria-label': 'Kind of file' }, h('option', { value: '' }, 'Choose the kind'), D.types.map(function (t) { return h('option', { value: t.id }, t.name); })); s.value = v; s.onchange = a; return s; }
+  function fix(p, f) {
+    var a = chooser(p.id), k = kinds(f.type), sure = false;
+    async function send(b) { b.action = 'fix'; b.no = f.no; var r = await call(b); if (!r.ok) return say(r.error); await load(); if (find(p.id)) await person(p.id); else go('#'); say(b.remove ? 'Removed. You can put it back under Removed files.' : 'Corrected.'); }
+    var del = p.id ? h('button', { className: 'txt' }, 'Remove this file') : h('span'); del.onclick = function () { if (!sure) { sure = true; del.textContent = 'Tap again to remove it'; return; } send({ remove: true }); };
+    show(h('button', { className: 'txt', on: function () { if (p.id) person(p.id); else route(); } }, 'Back to ' + p.name), h('h1', {}, 'Correct this file'), h('p', { className: 'soft' }, f.title),
+      h('div', { className: 'box' }, h('label', {}, 'It belongs to'), a, h('p', {}), h('label', {}, 'Kind of file'), k, h('p', {}), h('div', { className: 'acts' }, h('button', { className: 'go', on: function () { send({ person: a.value, type: k.value }); } }, 'Save'), del)));
+  }
+
+  function missing() {
+    var act = D.people.filter(function (p) { return !p.left && p.missing.length; }), dept = {}, sel = h('select', { 'aria-label': 'Department' }, h('option', { value: '' }, 'All departments')), list = h('div');
+    act.forEach(function (p) { dept[p.dept] = 1; }); Object.keys(dept).sort().forEach(function (d) { sel.append(h('option', { value: d }, d)); });
+    function cur() { return act.filter(function (p) { return !sel.value || p.dept === sel.value; }); }
+    sel.onchange = function () { list.replaceChildren.apply(list, cur().map(personRow)); }; sel.onchange();
+    var copy = h('button', {}, 'Copy as a message'); copy.onclick = async function () {
+      var t = 'Please send HR these staff files as PDF or clear photos:\n' + cur().map(function (p) { return p.name + ' (' + p.id + '): ' + p.missing.map(type).join(', '); }).join('\n');
+      try { await navigator.clipboard.writeText(t); say('Copied. Paste it in WhatsApp or an email.'); } catch (e) { list.before(h('textarea', { value: t, rows: 8, style: 'width:100%' })); say('Copy the text in the box.'); }
+    };
+    show(back(), h('div', { className: 'top' }, h('h1', {}, 'Files missing'), h('div', { className: 'acts' }, copy, h('button', { className: 'go', on: function () { target = null; pick.click(); } }, 'Add files'))), h('p', {}, sel), list);
+  }
+  function lost() {
+    show(back(), h('h1', {}, 'Files of people who are not on the list'), h('p', { className: 'soft' }, 'The files are safe. Open one, or give it to the right person.'),
+      h('div', {}, D.lost.map(function (f) { var b = h('button', { className: 'go' }, 'Open'); b.onclick = function () { open(f, b); }; return h('div', { className: 'row' }, h('div', {}, h('b', {}, type(f.type)), h('small', {}, f.title + ', was for ' + f.person)), h('div', { className: 'acts' }, h('button', { className: 'txt', on: function () { fix({ id: '', name: 'the list' }, f); } }, 'Correct'), b)); })));
+  }
+  function warnings() {
+    show(back(), h('h1', {}, 'Warnings without a clear person'), h('p', { className: 'soft' }, 'The warning form has only a typed name. Choose the right person once. The warning then shows on that person\'s page.'),
+      D.loose.length ? h('div', {}, D.loose.map(function (w) { var a = chooser('', null, 'Resort'); return h('div', { className: 'f' }, h('div', {}, h('b', {}, w.name), h('div', { className: 'soft' }, w.level + ', ' + day(w.on))), h('div', { className: 'soft' }, w.reason), a, h('button', { on: async function () { if (!a.value) return say('Choose the person first.'); var r = await call({ action: 'link', key: w.key, person: a.value }); if (!r.ok) return say(r.error); await load(); warnings(); say('Saved.'); } }, 'Save')); })) : h('div', { className: 'box' }, 'Every warning has a person.'));
+  }
+  function leave() {
+    show(back(), h('h1', {}, 'Leave requests waiting'), h('p', { className: 'soft' }, 'Oldest first. The department head answers them in the Annual Leave portal.'),
+      D.waiting.length ? h('div', {}, D.waiting.map(function (w) { return h('div', { className: 'row' }, h('div', {}, h('b', {}, w.name + ', ' + w.type + ', ' + days(Number(w.days))), h('small', {}, day(w.from) + ' to ' + day(w.to) + '. Asked on ' + day(w.asked) + '.')), h('span', { className: 'tag ' + (w.late ? 'bad' : 'wait') }, w.late ? 'Already started' : 'Waits ' + days(gap(w.asked, D.today)))); })) : h('div', { className: 'box' }, 'No request waits. Every one has an answer.'),
+      h('p', {}, h('a', { href: 'https://samsons-digital.github.io/mjsr-leave-tracker/', target: '_blank', rel: 'noopener' }, 'Open the Annual Leave portal')));
+  }
+
+  // Photos from a phone are made smaller here, so they send fast.
+  async function read(file) {
+    var blob = file, heic = /hei[cf]/i.test(file.type + file.name);
+    if (heic || (/^image\//.test(file.type) && file.size > 1500000)) {
+      try { var im = await createImageBitmap(file, { imageOrientation: 'from-image' }), s = Math.min(1, 2200 / Math.max(im.width, im.height)), c = h('canvas', { width: im.width * s, height: im.height * s }); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); blob = await new Promise(function (d) { c.toBlob(d, 'image/jpeg', .85); }) || file; } catch (e) { if (heic) throw new Error('heic'); }
+    }
+    return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = no; r.readAsDataURL(blob); });
+  }
+  function take(files) {
+    [].forEach.call(files, function (f) {
+      var m = target ? { person: target.person, type: target.type || HRMatch.match(f.name, []).type, sure: true } : HRMatch.match(f.name, D.people), other = target && HRMatch.match(f.name, D.people).person;
+      if (other && other !== target.person) m.sure = false;
+      if (m.type && !D.types.some(function (t) { return t.id === m.type; })) m.type = '';
+      queue.push({ file: f, person: m.person, type: m.type, sure: m.sure, state: '', error: /\.(pdf|jpe?g|png|heic)$/i.test(f.name) ? f.size > 10485760 && !/^image\//.test(f.type) ? 'Over 10 MB. Please make it smaller.' : '' : 'Not a PDF or photo. In Word, use Save as PDF.' }); warn();
+    });
+    if (queue.length) go('#add');
+  }
+  function add() {
+    var list = h('div'), top = h('div', { className: 'note wait' }), send = h('button', { className: 'go' });
+    var RETRY = /connection|busy|went wrong|could not be read/i, all = h('button', { on: function () { again().forEach(function (x) { x.error = ''; }); send.onclick(); } });
+    function again() { return queue.filter(function (x) { return !x.state && RETRY.test(x.error); }); }
+    function ready(x) { return !x.state && !x.error && x.person && x.type && x.sure; }
+    function paint() {
+      var n = queue.filter(ready).length, bad = queue.filter(function (x) { return !x.state && !ready(x); }).length, re = again().length, done = queue.filter(function (x) { return x.state === 'done'; }).length;
+      top.className = 'note ' + (bad ? 'wait' : 'ok');
+      all.hidden = busy || re < 2; all.textContent = 'Try all ' + re + ' again';
+      top.textContent = busy ? 'Saving. ' + done + ' of ' + queue.length + ' are saved. Keep this page open.' : !queue.length ? 'No files chosen yet.' : bad ? bad + ' of ' + queue.length + (bad === 1 ? ' needs' : ' need') + ' your help. Look at the red boxes.' : n ? 'All files have a person and a kind.' : done + (done === 1 ? ' file is' : ' files are') + ' saved.';
+      send.textContent = n ? 'Save ' + n + (n === 1 ? ' file' : ' files') : 'Save'; send.disabled = busy || !n;
+      list.replaceChildren.apply(list, queue.map(function (x) {
+        var a = chooser(x.person, function () { x.person = a.value; x.sure = !!a.value; if (x.twin) { x.error = ''; x.twin = false; } paint(); }), k = kinds(x.type, function () { x.type = k.value; paint(); });
+        if (!x.person || !x.sure) a.className = 'need'; if (!x.type) k.className = 'need'; a.disabled = k.disabled = busy || x.state === 'done';
+        var end = x.state === 'done' ? h('span', { className: 'tag ok' }, x.already ? 'Was here already' : 'Saved') : x.state === 'send' ? h('span', { className: 'tag wait' }, 'Saving...') :
+          h('div', { className: 'acts' }, RETRY.test(x.error) ? h('button', { disabled: busy, on: function () { x.error = ''; paint(); } }, 'Try again') : null, x.twin ? h('button', { on: function () { x.error = ''; x.twin = false; x.force = true; paint(); } }, 'Yes, it is right') : null, x.person && !x.sure ? h('button', { on: function () { x.sure = true; paint(); } }, 'Name is right') : null, h('button', { className: 'txt', disabled: busy, on: function () { queue.splice(queue.indexOf(x), 1); warn(); paint(); } }, 'Take out'));
+        return h('div', { className: 'f' }, h('div', { className: 'n' }, x.file.name, x.error ? h('div', { style: 'color:var(--bad);font-size:14px' }, x.error) : null), a, k, end);
+      }));
+    }
+    send.onclick = async function () {
+      busy = true; repaint();
+      for (var i = 0, todo = queue.filter(ready); i < todo.length; i++) { var x = todo[i]; x.state = 'send'; repaint(); var r; try { r = await call({ action: 'upload', person: x.person, type: x.type, name: x.file.name, sure: !!x.force, data: await read(x.file) }); } catch (e) { r = { ok: false, error: e.message === 'heic' ? 'This iPhone photo type does not open here. Send a screenshot of it, or a JPG.' : 'This file could not be read. Choose it again.' }; } if (r.ok) { x.state = 'done'; x.already = r.already; } else { x.state = ''; x.error = r.error; x.twin = !!r.twin; } repaint(); }
+      busy = false; warn(); await load(); repaint();
+      var left = queue.filter(function (x) { return x.state !== 'done'; }).length; say(left ? left + ' not saved yet. The reason is next to each file.' : 'All saved.');
+      var box = document.getElementById('q'); if (box && !box.value) home();
+      if (!left && target && target.person && location.hash === '#add') { var p = target.person; queue = []; target = null; go('#p-' + encodeURIComponent(p)); }
+    };
+    var drop = h('div', { id: 'drop' }, h('b', {}, 'Drop all the files here, for many people at once'), h('p', { className: 'soft' }, 'PDF or photos. If the file name has the person\'s name or ID, HR Desk fills in the rest. Example: Ali Khan CNIC.pdf'), h('button', { on: function () { target = null; pick.click(); } }, 'Choose files'));
+    show(back(), h('h1', {}, 'Add files'), h('p', {}), drop, top, list, h('p', { className: 'acts' }, send, all)); repaint = paint; paint();
+  }
+  // The browser asks before it closes a page with files that are not saved.
+  function warn() { window.onbeforeunload = queue.some(function (x) { return x.state !== 'done'; }) ? function () { return true; } : null; }
+  document.addEventListener('dragover', function (e) { e.preventDefault(); var d = document.getElementById('drop'); if (d) d.classList.add('on'); });
+  document.addEventListener('dragleave', function () { var d = document.getElementById('drop'); if (d) d.classList.remove('on'); });
+  document.addEventListener('drop', function (e) { e.preventDefault(); if (D && e.dataTransfer.files.length) { target = null; take(e.dataTransfer.files); } });
+  pick.onchange = function () { take([].slice.call(pick.files)); pick.value = ''; };
+
+  async function load() { var r = await call({ action: 'home' }); if (r.ok) { D = r; fresh = Date.now(); } return r; }
+  function route() {
+    if (!D) return; var x = location.hash;
+    if (/^#p-/.test(x)) return person(decodeURIComponent(x.slice(3)));
+    if (x !== '#add' && !busy) queue = queue.filter(function (q) { return q.state !== 'done'; });
+    if (x === '#warnings' && !D.types.some(function (t) { return t.id === 'warning'; })) x = '';
+    var page = { '#missing': missing, '#leave': leave, '#add': add, '#lost': lost, '#warnings': warnings }[x] || home; page();
+    if (page === home && Date.now() - fresh > 5000) renew();
+  }
+  // The first page shows at once, then gets what colleagues changed in the meantime.
+  async function renew() {
+    var mine = view, r = await load(), q = document.getElementById('q'); if (!r.ok || mine !== view || !q) return;
+    var typed = q.value, at = q.selectionStart, on = document.activeElement === q, y = scrollY, told = document.getElementById('say').hidden;
+    home(); q = document.getElementById('q'); q.value = typed; q.oninput(); if (on) { q.focus(); q.setSelectionRange(at, at); } window.scrollTo(0, y); document.getElementById('say').hidden = told;
+  }
+  async function start() { if (!window.DEMO) await Staff.ready(PORTAL); var r = await load(); if (!r.ok) return fail(r, start); route(); }
+  window.addEventListener('hashchange', route); start();
+})();
+</script></body></html>
